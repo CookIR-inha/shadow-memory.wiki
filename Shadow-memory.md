@@ -1,6 +1,7 @@
 # Shadow memory
 프로그램 메모리의 상태나 접근 가능 여부 등의 메타데이터를 관리하기 위한 별도의 메모리 영역이다.  
 
+![shadow1](https://github.com/CookIR-inha/llvmpass/blob/main/documents/ShadowMemory/shadow1.png)
 ## Where to use?
 Use-After-Free를 탐지하기 위해, 특정 메모리 주소에 접근할 때 그 주소로의 접근이 허용되는지 확인하기 위해 사용한다.
 
@@ -13,19 +14,27 @@ Use-After-Free를 탐지하기 위해, 특정 메모리 주소에 접근할 때 
 * ShadowAddr: 섀도우 메모리 주소  
 * Addr: 프로그램의 메모리 주소  
 * Scale: 프로그램 메모리의 몇 바이트를 한 바이트에 매핑할지 결정하는 시프트 비트 수  
-  * 예를들어 Scale = 3일 경우, 2^3 = 8이므로, 프로그램 메모리 8바이트를 섀도우 메모리 1바이트에 매핑  
+  * 예를들어 Scale = 3일 경우, 2^3 = 8이므로, 프로그램 메모리 8바이트를 섀도우 메모리 1바이트에 매핑한다. 따라서 섀도우 메모리는 프로그램이 사용할 수 있는 전체 가상 메모리의 1/8을 차지한다.  
+  * Scale이 클수록, 섀도우 메모리가 차지하는 주소 공간이 작아지므로 주소 공간을 절약할 수 있다.  
+  * 메모리 할당이 2^Scale 바이트로 정렬되어야 하므로, Scale이 클수록 메모리 할당자의 복잡도가 증가하고 적은 공간을 할당할 때 낭비되는 주소공간이 늘어날 수 있다. (내부 단편화)  
 * Offset: 섀도우 메모리 영역의 시작 주소  
+
+예를들어 Addr이 0xABABCDCD, Scale이 4, Offset이 0x20000000이라면, ShadowAddr = 0x0ABABCDC + 0x20000000이므로 ShadowAddr은 0x2ABABCDC가 된다.  
 ### Encoding
 각 섀도우 메모리의 바이트(이하 섀도우 바이트)는 그에 대응되는 프로그램 메모리의 **상태**를 나타낸다.  
 #### ASAN에 사용된 인코딩 방식 (예시)
 * 값 `0`: 해당 섀도우 바이트에 매핑된 프로그램 메모리의 블록이 모두 **접근 가능**함을 나타낸다.  
-* 양수 값 `k`:  해당 블록의 앞 k바이트만 **접근 가능**함을 나타낸다.
+![shadow2](https://github.com/CookIR-inha/llvmpass/blob/main/documents/ShadowMemory/shadow2.png)  
+* 양수 값 `k`:  해당 블록의 첫 k바이트만 **접근 가능**함을 나타낸다.  
+![shadow3](https://github.com/CookIR-inha/llvmpass/blob/main/documents/ShadowMemory/shadow3.png)  
 * 음수 값: 해당 블록이 모두 **접근 불가능**함을 나타낸다.  
   * 각 음수 값은 접근 불가능한 메모리의 유형을 나타낼 수 있다.  
-  * 예를들어 -1은 할당되지 않은 메모리, -2는 할당 해제된 메모리 등
+  * 예를들어 -1은 할당되지 않은 메모리, -2는 할당 해제된 메모리 등  
+
+  ![shadow4](https://github.com/CookIR-inha/llvmpass/blob/main/documents/ShadowMemory/shadow4.png)  
 ## Implementation
 ### Shadow memory allocation
-섀도우 메모리는 프로그램 메모리의 모든 주소가 매핑되어야 하므로 **사전에 할당**되어야 하며, 직접 매핑 방식을 사용하기 때문에 **고정된 주소**를 사용한다. 이를 위해 메모리 주소를 직접 지정하여 할당할 수 있는 **mmap**함수를 사용한다. 예를들어 Scale = 3일 경우 프로그램 메모리 8바이트를 섀도우 메모리 1바이트에 매핑하므로, 섀도우 메모리는 프로그램이 사용할 수 있는 전체 가상 메모리의 1/8을 차지한다.  
+섀도우 메모리는 프로그램 메모리의 모든 주소가 매핑되어야 하므로 **사전에 할당**되어야 하며, 직접 매핑 방식을 사용하기 때문에 **고정된 주소**를 사용한다. 이를 위해 메모리 주소를 직접 지정하여 할당할 수 있는 **mmap**함수를 사용한다. 
 ### Program memory allocation/free
 프로그램 메모리가 **할당**될 때, 해당 메모리에 대응하는 섀도우 메모리를 **접근 가능 상태**로 설정한다.  
 프로그램 메모리가 **해제**될 때, 해당 메모리에 대응하는 섀도우 메모리를 **접근 불가 상태**로 설정한다.  
