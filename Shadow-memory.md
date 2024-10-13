@@ -41,6 +41,10 @@ Use-After-Free를 탐지하기 위해, 특정 메모리 주소에 접근할 때 
 이 주소공간의 1/8인 16TiB만큼 할당하려 하면 에러가 난다.  
 먼저 해당 주소에 대해 예약만 하고 실제 사용할때 할당하는 lazy allocation이라는 방식이 있다고 한다.  
 그리고 ASAN에서는 어떻게 해결했는지 참고한다.
+일단 mmap호출시 옵션으로 MAP_NORESERVE 사용하니 에러 안뜸  
+
+근데 memset(shadow_memory, -1, SHADOW_SIZE);  
+으로 전체를 초기화 하니까 메모리 사용량 초과로 Killed 뜸.  
 
 ### Program memory allocation/free
 프로그램 메모리가 **할당**될 때, 해당 메모리에 대응하는 섀도우 메모리를 **접근 가능 상태**로 설정한다.  
